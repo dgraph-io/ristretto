@@ -211,6 +211,48 @@ func TestMultipleClose(t *testing.T) {
 	c.Close()
 }
 
+// TestConcurrentClose closes one cache from many goroutines. Close must claim
+// isClosed before tearing channels down, so a second caller returns instead of
+// sending on or closing a channel the first caller already closed.
+func TestConcurrentClose(t *testing.T) {
+	const (
+		goroutines = 8
+		iterations = 30
+	)
+	for iter := 0; iter < iterations; iter++ {
+		c, err := NewCache(&Config[int, int]{
+			NumCounters: 1e4,
+			MaxCost:     1 << 20,
+			BufferItems: 64,
+		})
+		require.NoError(t, err)
+		c.Set(1, 1, 1)
+
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Add(goroutines)
+		for g := 0; g < goroutines; g++ {
+			go func() {
+				defer wg.Done()
+				<-start
+				c.Close()
+			}()
+		}
+		close(start)
+
+		done := make(chan struct{})
+		go func() {
+			wg.Wait()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("iteration %d: concurrent Close hung", iter)
+		}
+	}
+}
+
 func TestSetAfterClose(t *testing.T) {
 	c, err := newTestCache()
 	require.NoError(t, err)

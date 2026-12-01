@@ -425,11 +425,16 @@ func (c *Cache[K, V]) IterValues(cb func(v V) (stop bool)) {
 }
 
 // Close stops all goroutines and closes all channels.
+// Close is idempotent and safe to call concurrently.
 func (c *Cache[K, V]) Close() {
-	if c == nil || c.isClosed.Load() {
+	// Swap before teardown. Load-then-Store lets two callers both pass the check
+	// and then send on or close the same channels.
+	if c == nil || c.isClosed.Swap(true) {
 		return
 	}
-	c.Clear()
+	// Clear sees isClosed and returns without draining. This caller still has to
+	// release stored values and unblock buffered Wait calls.
+	c.clear()
 
 	// Block until processItems goroutine is returned.
 	c.stop <- struct{}{}
@@ -439,7 +444,6 @@ func (c *Cache[K, V]) Close() {
 	close(c.setBuf)
 	c.cachePolicy.Close()
 	c.cleanupTicker.Stop()
-	c.isClosed.Store(true)
 }
 
 // Clear empties the hashmap and zeroes all cachePolicy counters. Note that this is
@@ -449,6 +453,12 @@ func (c *Cache[K, V]) Clear() {
 	if c == nil || c.isClosed.Load() {
 		return
 	}
+	c.clear()
+}
+
+// clear drains the set buffer and resets policy, store, and metrics.
+// Close calls this after claiming isClosed; Clear calls it only while open.
+func (c *Cache[K, V]) clear() {
 	// Block until processItems goroutine is returned.
 	c.stop <- struct{}{}
 	<-c.done
