@@ -49,6 +49,25 @@ func TestAllocateSize(t *testing.T) {
 	b.Release()
 }
 
+func TestAllocateGrowthDoesNotOverlapPreviousAllocations(t *testing.T) {
+	a := NewAllocator(1024, "test-growth-overlap")
+	defer a.Release()
+
+	first := a.Allocate(1008)
+	for i := range first {
+		first[i] = 0xA5
+	}
+
+	second := a.Allocate(32) // Forces the allocator to add its second buffer.
+	for i := range second {
+		second[i] = 0x5A
+	}
+
+	for i, b := range first[:len(second)] {
+		require.Equalf(t, byte(0xA5), b, "previous allocation was overwritten at byte %d", i)
+	}
+}
+
 func TestAllocateReset(t *testing.T) {
 	a := NewAllocator(16, "test")
 	defer a.Release()
