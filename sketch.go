@@ -27,8 +27,11 @@ const (
 )
 
 func newCmSketch(numCounters int64) *cmSketch {
-	if numCounters == 0 {
+	if numCounters <= 0 {
 		panic("cmSketch: bad numCounters")
+	}
+	if numCounters < 2 {
+		numCounters = 2
 	}
 	// Get the next power of 2 for better cache performance.
 	numCounters = next2Power(numCounters)
