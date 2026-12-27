@@ -135,7 +135,7 @@ func (m *expirationMap[V]) cleanup(store store[V], policy *defaultPolicy[V], onE
 		for key, conflict := range keys {
 			expr := store.Expiration(key)
 			// Sanity check. Verify that the store agrees that this key is expired.
-			if expr.After(now) {
+			if expr.IsZero() || expr.After(now) {
 				continue
 			}
 
