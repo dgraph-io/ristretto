@@ -121,12 +121,13 @@ func (m *expirationMap[V]) cleanup(store store[V], policy *defaultPolicy[V], onE
 	// Clean up all buckets up to and including currentBucketNum, starting from
 	// (but not including) the last one that was cleaned up
 	var buckets []bucket
-	for bucketNum := m.lastCleanedBucketNum + 1; bucketNum <= currentBucketNum; bucketNum++ {
-		// With an empty bucket, we don't need to add it to the Clean list
-		if b := m.buckets[bucketNum]; b != nil {
-			buckets = append(buckets, b)
+	for bucketNum, b := range m.buckets {
+		if bucketNum <= currentBucketNum {
+			if len(b) > 0 {
+				buckets = append(buckets, b)
+			}
+			delete(m.buckets, bucketNum)
 		}
-		delete(m.buckets, bucketNum)
 	}
 	m.lastCleanedBucketNum = currentBucketNum
 	m.Unlock()
